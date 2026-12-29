@@ -1,0 +1,10 @@
+node_modules/
+env/*/
+state/
+backups/
+certs/
+logs/
+.terraform/
+*.tfstate*
+*.tfvars
+!*.example.tfvars

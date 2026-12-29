@@ -1,0 +1,16 @@
+
+=== Incident 3: high CPU and memory utilisation ===
+[  0s] INJECT: an endless loop inside the tickets container
+[  2s] MONITOR: ALERT tickets CPU is at 50% of a core (limit 50%)
+[  3s] DIAGNOSE: nexu-staging-tickets-blue-1 uses 48.60% CPU
+[  4s] DIAGNOSE: 44393               49.8                node -e const end = Date.now() + 60000; while (Dat
+[  4s] PASS: tutoring is unaffected (200)
+[  4s] PASS: services is unaffected (200)
+[  4s] RECOVER: killing only the runaway process
+[  5s] MONITOR: RECOVERED tickets cpu
+[  5s] PASS: tickets works (200)
+[  5s] INJECT: a process that keeps allocating memory
+[  5s] PASS: the kernel killed it at the 192 MB limit (exit 137) (137)
+[  5s] PASS: tutoring is unaffected (200)
+[  5s] PASS: services is unaffected (200)
+[  5s] PASS: tickets works (200)

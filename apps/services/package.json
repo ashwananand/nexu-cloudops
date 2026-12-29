@@ -1,0 +1,8 @@
+{
+  "name": "@nexu/services",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "dependencies": { "@nexu/kit": "1.0.0" }
+}

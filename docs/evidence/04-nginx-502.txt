@@ -1,0 +1,12 @@
+
+=== Incident 4: Nginx 502 Bad Gateway ===
+[  0s] INJECT: routing the services app to a port nothing listens on
+[  2s] MONITOR: ALERT services is not serving: /readyz returned 502
+[  2s] DIAGNOSE: connect() failed (111: Connection refused)
+[  2s] DIAGNOSE: upstream was "upstream":"172.21.0.4:3999"
+[  2s] PASS: the app container itself is healthy, so the fault is in routing (healthy)
+[  2s] PASS: tutoring is unaffected (200)
+[  2s] PASS: tickets is unaffected (200)
+[  2s] RECOVER: rewriting the route from the recorded live colour
+[  7s] MONITOR: RECOVERED services availability
+[  7s] PASS: services works (200)

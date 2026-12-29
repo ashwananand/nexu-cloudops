@@ -1,0 +1,10 @@
+
+=== Incident 1: application unexpectedly stops running ===
+[  0s] INJECT: killing the tutoring process
+[  3s] MONITOR: ALERT tutoring crashed and was restarted by Docker (restart 1)
+[  3s] PASS: tickets is unaffected (200)
+[  3s] PASS: services is unaffected (200)
+[  3s] PASS: tutoring recovered without anyone acting (200)
+[  3s] INJECT: freezing the process (it stays 'running', so Docker does nothing)
+[ 29s] MONITOR: ALERT tutoring is running but frozen, restarting it
+[ 37s] PASS: the monitor restarted the frozen app (200)

@@ -1,0 +1,29 @@
+
+=== Incident 5: failed application deployment ===
+[  2s] INJECT: deploying bad-crash while users keep sending requests
+         11:32:30  staging/services: v1 (green) -> bad-crash (blue)
+         11:32:31  FAILED: the new version keeps crashing
+             TypeError: config is undefined
+             TypeError: config is undefined
+         ERROR: services stays on v1 in staging
+[  3s] PASS: the deployment reported failure (yes)
+[  3s] PASS: v1 is still live (v1)
+[  3s] USERS: 0 of 32 requests failed during bad-crash
+[  3s] PASS: no user saw an error (0)
+[  3s] INJECT: deploying bad-api while users keep sending requests
+         11:32:31  staging/services: v1 (green) -> bad-api (blue)
+         11:32:33  FAILED: the new version's API does not work
+         ERROR: services stays on v1 in staging
+[  6s] PASS: the deployment reported failure (yes)
+[  6s] PASS: v1 is still live (v1)
+[  6s] USERS: 0 of 45 requests failed during bad-api
+[  6s] PASS: no user saw an error (0)
+[  6s] INJECT: deploying bad-proxy while users keep sending requests
+         11:32:34  staging/services: v1 (green) -> bad-proxy (blue)
+         11:32:35  new version works, switching traffic
+         11:32:36  traffic is back on v1 (green)
+         11:32:36  FAILED: smoke test failed after switching traffic
+         ERROR: services stays on v1 in staging
+[  9s] PASS: the deployment reported failure (yes)
+[  9s] PASS: v1 is still live (v1)
+[  9s] USERS: 7 of 57 requests failed during bad-proxy

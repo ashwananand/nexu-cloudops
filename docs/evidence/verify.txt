@@ -1,0 +1,38 @@
+
+=== Deploy all three apps ===
+[  6s] PASS: tutoring version (v1)
+[  6s] PASS: tickets version (v1)
+[  6s] PASS: services version (v1)
+
+=== Isolation and security ===
+[  6s] PASS: containers run as (node)
+[ 10s] PASS: tutoring can reach tickets (no)
+[ 10s] PASS: tutoring's database user can read tickets data (no)
+[ 11s] PASS: MongoDB ports open to the host (0)
+[ 11s] PASS: plain HTTP redirects (301)
+
+=== Deploy v2 and roll back while users send requests ===
+         11:31:14  staging/tickets: v1 (blue) -> v2 (green)
+         11:31:15  new version works, switching traffic
+         11:31:18  staging/tickets is live on v2 (green)
+[ 15s] PASS: tickets version (v2)
+[ 15s] PASS: tutoring version is untouched (v1)
+         11:31:18  staging/tickets: v2 (green) -> v1 (blue)
+         11:31:22  new version works, switching traffic
+         11:31:25  staging/tickets is live on v1 (blue)
+[ 22s] PASS: tickets version after rollback (v1)
+[ 22s] USERS: 0 of 183 requests failed
+[ 22s] PASS: failed requests (0)
+
+=== Back up, lose the data, restore ===
+[ 23s] PASS: created an event (201)
+         {"ts":"2026-12-28T11:31:26Z","app":"backup","level":"warn","msg":"tutoring is empty, not backed up"}
+         {"ts":"2026-12-28T11:31:26Z","app":"backup","level":"info","msg":"backed up tickets (416 bytes)"}
+         {"ts":"2026-12-28T11:31:26Z","app":"backup","level":"warn","msg":"services is empty, not backed up"}
+[ 24s] PASS: events after losing the data (0)
+         11:31:27  restoring tickets from tickets_20261228T113126Z.archive.gz
+         11:31:27  restored tickets
+[ 24s] PASS: events after restoring (1)
+[ 24s] restore took 0s
+
+=== All checks passed ===

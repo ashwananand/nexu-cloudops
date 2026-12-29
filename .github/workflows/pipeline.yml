@@ -1,0 +1,123 @@
+# Pull request: test everything, including real deployments on the runner.
+# Push to main: the same, then publish images, deploy to staging, and deploy to
+# production once a reviewer approves it.
+name: pipeline
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: bash scripts/test.sh
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - run: shellcheck -x -e SC1091 scripts/*.sh incidents/*.sh mongo/*.sh infra/server/*.sh
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive && terraform init -backend=false -input=false && terraform validate
+        working-directory: infra/terraform
+
+  # Proves the deployment system itself, not just the code: blue/green deploy,
+  # rollback, backup and restore, and every incident drill, on a clean Linux VM.
+  end-to-end:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash scripts/setup.sh staging
+      - run: bash scripts/build.sh v1 && bash scripts/build.sh v2
+      - run: bash scripts/verify.sh
+      - run: for drill in incidents/0*.sh; do bash "$drill" 2>&1 | tee -a drills.log; done
+        shell: bash # turns on pipefail, so a failed drill fails the job
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with: { name: incident-drills, path: drills.log }
+
+  # Deploy only what changed, so a tutoring release never touches tickets.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.find.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v6
+        with: { fetch-depth: 0 }
+      - id: find
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          all="tutoring tickets services"
+          if ! files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" 2>/dev/null); then
+            apps=$all # first push, or the old commit is gone
+          elif grep -qE '^(Dockerfile|package(-lock)?\.json|apps/kit/)' <<< "$files"; then
+            apps=$all # shared code
+          else
+            apps=$(for a in $all; do if grep -q "^apps/$a/" <<< "$files"; then echo "$a"; fi; done | xargs)
+          fi
+          echo "deploying: ${apps:-nothing}"
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: [test, lint, end-to-end, changes]
+    if: github.ref == 'refs/heads/main' && needs.changes.outputs.apps != ''
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ github.token }}
+      - name: Build and push, tagged with the commit
+        env:
+          APPS: ${{ needs.changes.outputs.apps }}
+        run: |
+          export REGISTRY="ghcr.io/${GITHUB_REPOSITORY,,}"
+          read -ra apps <<< "$APPS"
+          bash scripts/build.sh "$GITHUB_SHA" "${apps[@]}"
+          for app in "${apps[@]}"; do docker push -q "$REGISTRY/$app:$GITHUB_SHA"; done
+
+  # The two deploy jobs run only when the GitHub environment has the variables
+  # that "terraform output github_variables" prints.
+  staging:
+    needs: [publish, changes]
+    if: vars.AWS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: staging
+    concurrency: { group: deploy-staging, cancel-in-progress: false } # queue, never overlap
+    permissions: { contents: read, id-token: write }
+    steps: &deploy
+      - uses: actions/checkout@v6
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - env:
+          TARGET: ${{ github.job }}
+          APPS: ${{ needs.changes.outputs.apps }}
+          AWS_INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
+        run: |
+          read -ra apps <<< "$APPS"
+          bash scripts/remote-deploy.sh "$TARGET" "$GITHUB_SHA" "${apps[@]}"
+
+  production:
+    needs: [staging, changes]
+    runs-on: ubuntu-latest
+    environment: production # add required reviewers to this environment in GitHub
+    concurrency: { group: deploy-production, cancel-in-progress: false }
+    permissions: { contents: read, id-token: write }
+    steps: *deploy

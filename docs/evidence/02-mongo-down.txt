@@ -1,0 +1,11 @@
+
+=== Incident 2: MongoDB connection failure ===
+[  0s] INJECT: stopping MongoDB
+[  6s] MONITOR: ALERT tickets is not serving: /readyz returned 503
+[  6s] PASS: the app itself is still alive (200)
+[  8s] PASS: API calls fail fast with a clear 503 (503)
+[  8s] DIAGNOSE: {"ts":"2026-12-28T11:32:12.693Z","level":"error","app":"tickets","version":"v1","msg":"database unavailable","error":"MongoServerSelectionError","path":"/api/events"}
+[  8s] RECOVER: starting MongoDB
+[ 12s] MONITOR: RECOVERED tickets availability
+[ 12s] PASS: API works again (200)
+[ 12s] PASS: the app reconnected without a restart (0 2026-12-28T11:31:19.230076843Z)

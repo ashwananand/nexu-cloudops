@@ -1,0 +1,17 @@
+11:32:37  backed up: tutoring=1 tickets=2 services=1 records
+11:32:37  DISASTER: destroying every staging container, network and the database volume
+11:32:40  RECOVERY: rebuilding the environment
+    11:32:40  generating passwords
+    11:32:40  generating certificates
+    11:32:40  starting nginx, mongo and backup
+    11:32:47  staging is ready for deployments
+    11:32:47  restoring tutoring from tutoring_20261228T113237Z.archive.gz
+    11:32:47  restored tutoring
+    11:32:47  restoring tickets from tickets_20261228T113237Z.archive.gz
+    11:32:47  restored tickets
+    11:32:47  restoring services from services_20261228T113237Z.archive.gz
+    11:32:47  restored services
+11:32:50  PASS: tutoring is live on v1 with all 1 records
+11:32:50  PASS: tickets is live on v1 with all 2 records
+11:32:50  PASS: services is live on v1 with all 1 records
+11:32:50  RECOVERED in 10s

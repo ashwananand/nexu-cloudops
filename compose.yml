@@ -1,0 +1,147 @@
+# One shared server running three isolated applications.
+# The same file runs staging and production; scripts/lib.sh supplies the
+# environment name, ports and image tags. Use the scripts, not raw compose.
+name: nexu-${ENV_NAME:?use scripts/setup.sh}
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-app: &app
+  init: true
+  restart: unless-stopped # restarts after a crash and after a server reboot
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 192m # one leaking app is killed on its own, not the whole server
+  memswap_limit: 192m
+  cpus: 0.5
+  pids_limit: 100
+  stop_grace_period: 15s
+  logging: *logging
+  volumes: ["./certs/${ENV_NAME}/ca.crt:/certs/ca.crt:ro"]
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "-T", "2", "http://127.0.0.1:3000/healthz"]
+    interval: 5s
+    timeout: 3s
+    retries: 3
+    start_period: 20s
+    start_interval: 1s
+
+x-tutoring: &tutoring
+  <<: *app
+  env_file: ["env/${ENV_NAME}/tutoring.env"]
+  networks: [edge-tutoring, data-tutoring]
+x-tickets: &tickets
+  <<: *app
+  env_file: ["env/${ENV_NAME}/tickets.env"]
+  networks: [edge-tickets, data-tickets]
+x-services: &services
+  <<: *app
+  env_file: ["env/${ENV_NAME}/services.env"]
+  networks: [edge-services, data-services]
+
+services:
+  # Each app has a blue and a green slot. Only one is live at a time.
+  tutoring-blue: { <<: *tutoring, image: "${REGISTRY}/tutoring:${TUTORING_BLUE_TAG:-none}" }
+  tutoring-green: { <<: *tutoring, image: "${REGISTRY}/tutoring:${TUTORING_GREEN_TAG:-none}" }
+  tickets-blue: { <<: *tickets, image: "${REGISTRY}/tickets:${TICKETS_BLUE_TAG:-none}" }
+  tickets-green: { <<: *tickets, image: "${REGISTRY}/tickets:${TICKETS_GREEN_TAG:-none}" }
+  services-blue: { <<: *services, image: "${REGISTRY}/services:${SERVICES_BLUE_TAG:-none}" }
+  services-green: { <<: *services, image: "${REGISTRY}/services:${SERVICES_GREEN_TAG:-none}" }
+
+  nginx:
+    image: nginx:1.30-alpine
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS}:${HTTP_PORT}:80"
+      - "${BIND_ADDRESS}:${HTTPS_PORT}:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+      HTTPS_PORT: ${HTTPS_PORT}
+      NGINX_ENVSUBST_FILTER: ^(DOMAIN|HTTPS_PORT)$$
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/proxy.conf:/etc/nginx/proxy.conf:ro
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./state/${ENV_NAME}/upstreams:/etc/nginx/upstreams:ro
+      - ./certs/${ENV_NAME}/web.crt:/certs/web.crt:ro
+      - ./certs/${ENV_NAME}/web.key:/certs/web.key:ro
+    networks: [edge-tutoring, edge-tickets, edge-services]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID, NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "-T", "2", "http://127.0.0.1:8081/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: >-
+      mongod --auth --bind_ip_all --wiredTigerCacheSizeGB 0.25
+      --tlsMode requireTLS --tlsCertificateKeyFile /certs/mongo.pem
+      --tlsCAFile /certs/ca.crt --tlsAllowConnectionsWithoutCertificates
+    env_file: ["env/${ENV_NAME}/mongo.env"]
+    volumes:
+      - mongo-data:/data/db
+      - ./mongo/init-users.sh:/docker-entrypoint-initdb.d/init-users.sh:ro
+      - ./certs/${ENV_NAME}/mongo.pem:/certs/mongo.pem:ro
+      - ./certs/${ENV_NAME}/ca.crt:/certs/ca.crt:ro
+    # No ports are published: MongoDB is reachable only from these networks.
+    networks: [data-tutoring, data-tickets, data-services, data-backup]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 640m
+    stop_grace_period: 30s
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--tls", "--tlsCAFile", "/certs/ca.crt", "--host", "localhost", "--eval", "db.adminCommand('ping').ok"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  backup:
+    image: mongo:8.0
+    restart: unless-stopped
+    init: true
+    user: "${HOST_UID:-0}:${HOST_GID:-0}"
+    entrypoint: ["bash", "/backup.sh", "loop"]
+    env_file: ["env/${ENV_NAME}/backup.env"]
+    environment:
+      HOME: /tmp
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-3600}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+    volumes:
+      - ./mongo/backup.sh:/backup.sh:ro
+      - ./certs/${ENV_NAME}/ca.crt:/certs/ca.crt:ro
+      - ./backups/${ENV_NAME}:/backups
+    tmpfs: [/tmp]
+    networks: [data-backup]
+    cap_drop: [ALL]
+    depends_on: { mongo: { condition: service_healthy } }
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging: *logging
+
+# Separate networks mean one app cannot open a connection to another app, and
+# "internal" networks have no route to the internet.
+networks:
+  edge-tutoring:
+  edge-tickets:
+  edge-services:
+  data-tutoring: { internal: true }
+  data-tickets: { internal: true }
+  data-services: { internal: true }
+  data-backup: { internal: true }
+
+volumes:
+  mongo-data:

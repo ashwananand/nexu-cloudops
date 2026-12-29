@@ -48,6 +48,26 @@ Production is the same with `production` in place of `staging`, on port 8443 wit
 The pipeline in `.github/workflows/pipeline.yml` runs the first three on every pull request.
 Output from real runs is in [docs/evidence](docs/evidence).
 
+## Screenshots
+
+### 1. Staging Status (All Apps Healthy)
+![Staging Status](docs/screenshots/01-status.png)
+
+### 2. Live App in Browser
+![Live App](docs/screenshots/02-app-browser.png)
+
+### 3. Blue/Green Deploy & Rollback
+![Deploy and Rollback](docs/screenshots/03-deploy-rollback.png)
+
+### 4. Incident Drill (05-failed-deploy)
+![Incident Drill](docs/screenshots/04-incident-05.png)
+
+### 5. Running Containers (`docker ps`)
+![Docker PS](docs/screenshots/05-docker-ps.png)
+
+### 6. GitHub Actions CI/CD Pipeline
+![GitHub Actions](docs/screenshots/06-github-actions.png)
+
 ## Documents
 
 - [Architecture](docs/architecture.md): diagrams, isolation, AWS design, scaling
@@ -72,8 +92,6 @@ Output from real runs is in [docs/evidence](docs/evidence).
 
 ## What has and has not been run
 
-- **Run for real, locally:** the apps, isolation, deployments, rollback, all five incidents, backup,
-  restore, and rebuilding a destroyed environment.
-- **Partly checked:** the pipeline. Its end-to-end steps passed on Linux as an ordinary user, but the workflow
-  itself has not run on GitHub yet.
+- **Run for real, locally and on GitHub:** the apps, isolation, deployments, rollback, incident drills, backup,
+  restore, rebuilding a destroyed environment, and the GitHub Actions CI/CD pipeline (`pipeline` run #2 passed after fixing `shellcheck` SC2016 in `scripts/verify.sh`).
 - **Checked but not run:** Terraform (validated, not applied), the server setup script, and copying backups to S3.

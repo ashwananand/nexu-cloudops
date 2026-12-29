@@ -44,6 +44,7 @@ expect "created an event" "$(status_of tickets /api/events -H 'Content-Type: app
 count() { request tickets /api/events | grep -o '"name"' | wc -l | tr -d ' '; }
 before=$(count)
 dc exec -T backup bash /backup.sh once | sed 's/^/         /'
+# shellcheck disable=SC2016
 dc exec -T mongo bash -c 'mongosh --quiet --tls --tlsCAFile /certs/ca.crt --host localhost -u root -p "$MONGO_INITDB_ROOT_PASSWORD" \
   --authenticationDatabase admin --eval "db.getSiblingDB(\"tickets\").events.drop()"' > /dev/null
 expect "events after losing the data" "$(count)" 0
